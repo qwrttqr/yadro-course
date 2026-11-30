@@ -16,7 +16,7 @@ RUN cd /src && \
 
 
 ENV CGO_ENABLED=0
-RUN cd /src && go build -o /search ./search
+RUN cd /src && go build -o /search search/main.go
 
 FROM alpine:3.20
 

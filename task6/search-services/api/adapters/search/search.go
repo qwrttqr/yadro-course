@@ -26,8 +26,28 @@ func NewClient(address string) (*Client, error) {
 	return &Client{client: client}, nil
 }
 
-func (c Client) Search(ctx context.Context, phrase string, limit int) (core.SearchResult, error) {
-	res, err := c.client.Search(ctx, &searchpb.SearchRequest{Phrase: phrase, Limit: int32(limit)})
+func (c Client) SearchWords(ctx context.Context, phrase string, limit int) (core.SearchResult, error) {
+	res, err := c.client.SearchWords(ctx, &searchpb.SearchRequest{Phrase: phrase, Limit: int32(limit)})
+	if err != nil {
+		if status.Code(err) == codes.InvalidArgument {
+			return core.SearchResult{}, core.ErrBadArguments
+		}
+		return core.SearchResult{}, fmt.Errorf("search comics: %w", err)
+	}
+	total := res.GetTotal()
+	results := make([]core.SearchResultUnit, 0, total)
+	for _, entry := range res.GetResults() {
+		results = append(results, core.SearchResultUnit{
+			ID:  int(entry.GetId()),
+			URL: entry.GetUrl(),
+		})
+	}
+
+	return core.SearchResult{Results: results, Total: total}, nil
+}
+
+func (c Client) SearchIndex(ctx context.Context, phrase string, limit int) (core.SearchResult, error) {
+	res, err := c.client.SearchIndex(ctx, &searchpb.SearchRequest{Phrase: phrase, Limit: int32(limit)})
 	if err != nil {
 		if status.Code(err) == codes.InvalidArgument {
 			return core.SearchResult{}, core.ErrBadArguments

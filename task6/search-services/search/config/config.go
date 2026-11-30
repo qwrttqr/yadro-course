@@ -2,16 +2,18 @@ package config
 
 import (
 	"log"
+	"time"
 
 	"github.com/ilyakaznacheev/cleanenv"
 )
 
 type Config struct {
-	SearchAddress string `yaml:"search_address" env:"SEARCH_ADDRESS"`
-	LogLevel      string `yaml:"log_level" env:"LOG_LEVEL"`
-	LogFile       string `yaml:"log_file" env:"LOG_FILE"`
-	DBAddress     string `yaml:"db_address" env:"DB_ADDRESS"`
-	WordsAddress  string `yaml:"words_address" env:"WORDS_ADDRESS"`
+	SearchAddress string        `yaml:"search_address" env:"SEARCH_ADDRESS"`
+	LogLevel      string        `yaml:"log_level" env:"LOG_LEVEL"`
+	LogFile       string        `yaml:"log_file" env:"LOG_FILE"`
+	DBAddress     string        `yaml:"db_address" env:"DB_ADDRESS"`
+	WordsAddress  string        `yaml:"words_address" env:"WORDS_ADDRESS"`
+	IndexTTL      time.Duration `yaml:"index_ttl" env:"INDEX_TTL" env-default:"20s"`
 }
 
 func MustLoad(configPath string) Config {

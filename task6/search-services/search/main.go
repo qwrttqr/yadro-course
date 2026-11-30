@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
@@ -51,8 +53,14 @@ func run(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("connect to database: %w", err)
 	}
 	searcher := core.NewSearchService(storage, logger)
-
 	listener, err := net.Listen("tcp", cfg.SearchAddress)
+
+	defer func() {
+		if cerr := listener.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("error stopping listener %v", cerr))
+		}
+	}()
+
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
@@ -63,6 +71,12 @@ func run(cfg config.Config, logger *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if cfg.IndexTTL <= 0 {
+		return fmt.Errorf("index TTL must be positive")
+	}
+
+	startBuildingIndex(ctx, cfg.IndexTTL, searcher, logger)
 
 	go func() {
 		<-ctx.Done()
@@ -86,4 +100,32 @@ func mustMakeLogger(logLevel string, output io.Writer) *slog.Logger {
 		return slog.New(slog.NewJSONHandler(output, options))
 	}
 	return slog.New(slog.NewTextHandler(os.Stderr, options))
+}
+
+func startBuildingIndex(ctx context.Context, indexTTL time.Duration, searcher *core.SearchService, logger *slog.Logger) {
+	err := searcher.BuildIndex(ctx)
+
+	if err != nil {
+		logger.Error("error while building index", "error", err)
+	}
+
+	go func() {
+		ticker := time.NewTicker(indexTTL)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+
+			case <-ticker.C:
+				if ctx.Err() != nil {
+					return
+				}
+				if err := searcher.BuildIndex(ctx); err != nil && ctx.Err() == nil {
+					logger.Error("rebuild index", "error", err)
+				}
+			}
+		}
+	}()
 }

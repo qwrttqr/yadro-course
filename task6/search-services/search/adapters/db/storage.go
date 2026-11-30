@@ -29,7 +29,7 @@ func New(log *slog.Logger, address string) (*DB, error) {
 	}, nil
 }
 
-func (db *DB) Search(ctx context.Context, words []string, limit int) (core.SearchResults, error) {
+func (db *DB) SearchByWords(ctx context.Context, words []string, limit int) (core.SearchResults, error) {
 	const query = `
 		   SELECT c.id, c.url
 		   FROM comics AS c 
@@ -44,4 +44,31 @@ func (db *DB) Search(ctx context.Context, words []string, limit int) (core.Searc
 		return core.SearchResults{}, fmt.Errorf("search comics: %w", err)
 	}
 	return core.SearchResults{Result: results, Total: len(results)}, nil
+}
+
+func (db *DB) SearchByIndex(ctx context.Context, ids []int, limit int) (core.SearchResults, error) {
+	const query = `
+		   SELECT c.id, c.url
+		   FROM unnest($1::integer[]) WITH ORDINALITY AS ranked(id, position)
+		   JOIN comics AS c ON c.id = ranked.id
+		   ORDER BY ranked.position
+		   LIMIT $2
+		`
+	results := make([]core.SearchResultUnit, 0, len(ids))
+	if err := db.conn.SelectContext(ctx, &results, query, ids, limit); err != nil {
+		return core.SearchResults{}, fmt.Errorf("load ranked comics: %w", err)
+	}
+	return core.SearchResults{Result: results, Total: len(results)}, nil
+}
+
+func (db *DB) GetIndex(ctx context.Context) (core.Index, error) {
+	const query = `
+		   SELECT w.comics_id, w.word
+		   FROM words as w
+			`
+	var items []core.IndexItem
+	if err := db.conn.SelectContext(ctx, &items, query); err != nil {
+		return core.Index{}, fmt.Errorf("load index items: %w", err)
+	}
+	return core.Index{Items: items}, nil
 }

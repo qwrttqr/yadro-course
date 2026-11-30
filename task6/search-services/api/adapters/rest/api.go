@@ -144,7 +144,7 @@ func NewDropHandler(log *slog.Logger, updater core.Updater) http.HandlerFunc {
 	}
 }
 
-func NewSearchHandler(log *slog.Logger, searcher core.Searcher) http.HandlerFunc {
+func NewSearchWordsHandler(log *slog.Logger, searcher core.Searcher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		limitNum := 10
 		query := r.URL.Query()
@@ -167,7 +167,70 @@ func NewSearchHandler(log *slog.Logger, searcher core.Searcher) http.HandlerFunc
 			return
 		}
 		reqCtx := r.Context()
-		res, err := searcher.Search(reqCtx, phrase, limitNum)
+		res, err := searcher.SearchWords(reqCtx, phrase, limitNum)
+		if reqCtx.Err() != nil {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, core.ErrBadArguments) {
+				http.Error(w, "invalid search parameters", http.StatusBadRequest)
+				return
+			}
+			log.ErrorContext(reqCtx, "search comics failed", "error", err)
+			http.Error(w, "unexpected error", http.StatusInternalServerError)
+			return
+		}
+		type comicsMeta struct {
+			Id  int    `json:"id"`
+			Url string `json:"url"`
+		}
+		comicsMetas := make([]comicsMeta, 0, res.Total)
+
+		for _, entry := range res.Results {
+			comicsMetas = append(comicsMetas, comicsMeta{
+				Id:  entry.ID,
+				Url: entry.URL,
+			})
+		}
+
+		response := struct {
+			Comics []comicsMeta `json:"comics"`
+			Total  int          `json:"total"`
+		}{
+			Comics: comicsMetas,
+			Total:  int(res.Total),
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			log.ErrorContext(reqCtx, "writing ping response failed", "error", err)
+		}
+	}
+}
+
+func NewSearchIndexHandler(log *slog.Logger, searcher core.Searcher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		limitNum := 10
+		query := r.URL.Query()
+		if query.Has("limit") {
+			parsed, err := strconv.ParseInt(query.Get("limit"), 10, 32)
+			if err != nil {
+				http.Error(w, "invalid limit", http.StatusBadRequest)
+				return
+			}
+			limitNum = int(parsed)
+		}
+		if limitNum < 0 || limitNum > 10000 {
+			http.Error(w, "invalid limit", http.StatusBadRequest)
+			return
+		}
+		phrase := r.URL.Query().Get("phrase")
+
+		if phrase == "" {
+			http.Error(w, "invalid phrase", http.StatusBadRequest)
+			return
+		}
+		reqCtx := r.Context()
+		res, err := searcher.SearchIndex(reqCtx, phrase, limitNum)
 		if reqCtx.Err() != nil {
 			return
 		}

@@ -50,7 +50,8 @@ func main() {
 	mux.Handle("GET /api/db/stats", rest.NewUpdateStatsHandler(logger, updateClient))
 	mux.Handle("GET /api/db/status", rest.NewUpdateStatusHandler(logger, updateClient))
 	mux.Handle("DELETE /api/db", rest.NewDropHandler(logger, updateClient))
-	mux.Handle("GET /api/search", rest.NewSearchHandler(logger, searchClient))
+	mux.Handle("GET /api/search", rest.NewSearchWordsHandler(logger, searchClient))
+	mux.Handle("GET /api/isearch", rest.NewSearchIndexHandler(logger, searchClient))
 	mux.Handle("GET /api/ping", rest.NewPingHandler(logger, map[string]core.Pinger{"words": wordsClient, "update": updateClient, "search": searchClient}))
 
 	server := http.Server{

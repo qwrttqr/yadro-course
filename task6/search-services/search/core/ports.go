@@ -1,7 +1,11 @@
 package core
 
-import "context"
+import (
+	"context"
+)
 
 type DB interface {
-	Search(context.Context, []string, int) (SearchResults, error)
+	SearchByWords(context.Context, []string, int) (SearchResults, error)
+	SearchByIndex(context.Context, []int, int) (SearchResults, error)
+	GetIndex(context.Context) (Index, error)
 }
