@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync/atomic"
 
 	"golang.org/x/sync/errgroup"
@@ -101,15 +103,31 @@ func (s *Service) updateComic(ctx context.Context, id int) error {
 		return fmt.Errorf("fetch comic %d: %w", id, err)
 	}
 
-	words, err := s.words.Norm(ctx, info.Title+" "+info.Description)
-	if err != nil {
-		return fmt.Errorf("normalize words for comic %d: %w", id, err)
+	words := make(map[string]struct{})
+	titleWords, err := s.words.Norm(ctx, info.Title)
+	for _, word := range titleWords {
+		words[word] = struct{}{}
+	}
+
+	safeTitleWords, err := s.words.Norm(ctx, info.SafeTitle)
+	for _, word := range safeTitleWords {
+		words[word] = struct{}{}
+	}
+
+	transcriptWords, err := s.words.Norm(ctx, info.Transcript)
+	for _, word := range transcriptWords {
+		words[word] = struct{}{}
+	}
+
+	descriptionWords, err := s.words.Norm(ctx, info.Description)
+	for _, word := range descriptionWords {
+		words[word] = struct{}{}
 	}
 
 	err = s.db.Add(ctx, Comics{
 		ID:    info.ID,
 		URL:   info.URL,
-		Words: words,
+		Words: slices.Collect(maps.Keys(words)),
 	})
 	if errors.Is(err, ErrAlreadyExists) {
 		return nil
@@ -119,6 +137,7 @@ func (s *Service) updateComic(ctx context.Context, id int) error {
 	}
 	return nil
 }
+
 func (s *Service) Stats(ctx context.Context) (ServiceStats, error) {
 	stats, err := s.db.Stats(ctx)
 	if err != nil {

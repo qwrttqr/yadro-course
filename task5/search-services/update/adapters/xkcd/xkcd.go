@@ -56,10 +56,12 @@ func (c Client) Get(ctx context.Context, id int) (core.XKCDInfo, error) {
 	}
 
 	var data struct {
-		Num   int    `json:"num"`
-		Img   string `json:"img"`
-		Title string `json:"title"`
-		Alt   string `json:"alt"`
+		Num        int    `json:"num"`
+		Img        string `json:"img"`
+		Transcript string `json:"transcript"`
+		SafeTitle  string `json:"safe_title"`
+		Alt        string `json:"alt"`
+		Title      string `json:"title"`
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
@@ -70,6 +72,8 @@ func (c Client) Get(ctx context.Context, id int) (core.XKCDInfo, error) {
 		ID:          data.Num,
 		URL:         data.Img,
 		Title:       data.Title,
+		SafeTitle:   data.SafeTitle,
+		Transcript:  data.Transcript,
 		Description: data.Alt,
 	}, nil
 }
