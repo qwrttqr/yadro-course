@@ -12,15 +12,13 @@ services:
     volumes:
       - ./search-services/api/config.yaml:/config.yaml
     environment:
-      - ADMIN_USER=admin
-      - ADMIN_PASSWORD=password
-      - TOKEN_TTL=2m
       - API_ADDRESS=:8080
       - WORDS_ADDRESS=words:8080
       - UPDATE_ADDRESS=update:8080
       - SEARCH_ADDRESS=search:8080
-      - SEARCH_CONCURRENCY=10
-      - SEARCH_RATE=100
+      - ADMIN_USER=admin
+      - ADMIN_PASSWORD=password
+      - JWT_SECRET=0fa1ad46277a986b9a8586db275b4eff706e3f7ddf6f30f34eb90dc5c043cf0f
     depends_on:
       - words
       - update
@@ -57,14 +55,30 @@ services:
       - XKCD_URL=https://xkcd.com
       - XKCD_CONCURRENCY=10
       - WORDS_ADDRESS=words:8080
-      - BROKER_ADDRESS=nats://nats:4222
     depends_on:
       postgres:
         condition: service_healthy
       words:
         condition: service_started
-      nats:
-        condition: service_started
+
+  search:
+    image: search:latest
+    build:
+      context: search-services
+      dockerfile: Dockerfile.search
+    container_name: search
+    restart: unless-stopped
+    ports:
+      - 28083:8080
+    volumes:
+      - ./search-services/search/config.yaml:/config.yaml
+    environment:
+      - SEARCH_ADDRESS=:8080
+      - DB_ADDRESS=postgres://postgres:password@postgres:5432/postgres
+      - WORDS_ADDRESS=words:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   tests:
     image: tests:latest
@@ -84,7 +98,7 @@ services:
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
-      test: [ "CMD", "pg_isready" ]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
       interval: 10s
       retries: 5
       start_period: 30s
@@ -98,4 +112,3 @@ services:
 
 volumes:
   postgres:
-  pgadmin:

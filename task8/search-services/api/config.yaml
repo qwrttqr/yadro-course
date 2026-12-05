@@ -1,5 +1,5 @@
 log_level: DEBUG
-search_concurrency: 20
+search_concurrency: 10
 search_rate: 100
 token_ttl: 2m
 words_address: localhost:81

@@ -19,6 +19,7 @@ import (
 	searchpb "yadro.com/course/proto/search"
 	"yadro.com/course/search/adapters/db"
 	searchgrpc "yadro.com/course/search/adapters/grpc"
+	message_subscriber "yadro.com/course/search/adapters/message_broker/nats"
 	"yadro.com/course/search/config"
 	"yadro.com/course/search/core"
 )
@@ -72,6 +73,17 @@ func run(cfg config.Config, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// message broker
+	natsSubscriber, err := message_subscriber.Connect(cfg.BrokerAddress, "message.updates", logger)
+	if err != nil {
+		return fmt.Errorf("failed to connect to NATS server: %w", err)
+	}
+	defer natsSubscriber.Close()
+
+	err = natsSubscriber.Subscribe(ctx, searcher.BuildIndex)
+	if err != nil {
+		return fmt.Errorf("error adding update event subscription: %w", err)
+	}
 	if cfg.IndexTTL <= 0 {
 		return fmt.Errorf("index TTL must be positive")
 	}

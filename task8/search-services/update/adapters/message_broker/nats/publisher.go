@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"yadro.com/course/update/core"
@@ -32,9 +33,11 @@ func (b *NatsBroker) Publish(ctx context.Context, update core.UpdateMessage) err
 		return fmt.Errorf("publish update: %w", err)
 	}
 
-	if err := b.conn.FlushWithContext(ctx); err != nil {
+	flushCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	if err := b.conn.FlushWithContext(flushCtx); err != nil {
 		return fmt.Errorf("flush NATS: %w", err)
 	}
-
 	return nil
 }

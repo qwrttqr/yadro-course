@@ -21,7 +21,7 @@ type Config struct {
 	XKCD          XKCD   `yaml:"xkcd"`
 	DBAddress     string `yaml:"db_address" env:"DB_ADDRESS" env-default:"localhost:82"`
 	WordsAddress  string `yaml:"words_address" env:"WORDS_ADDRESS" env-default:"localhost:81"`
-	BrokenAddress string `yaml:"broker_address" env:"BROKER_ADDRESS" env-default:"nats://nats:4222"`
+	BrokerAddress string `yaml:"broker_address" env:"BROKER_ADDRESS" env-default:"nats://nats:4222"`
 }
 
 func MustLoad(configPath string) Config {

@@ -73,9 +73,9 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 
 	// message broker
-	natsPublisher, err := message_publisher.Connect(cfg.BrokenAddress, "message.updates")
+	natsPublisher, err := message_publisher.Connect(cfg.BrokerAddress, "message.updates")
 	if err != nil {
-		return fmt.Errorf("failed create Words client: %v", err)
+		return fmt.Errorf("failed to connect to NATS server: %w", err)
 	}
 	// service
 	updater, err := core.NewService(log, storage, xkcdClient, wordsClient, cfg.XKCD.Concurrency, natsPublisher)

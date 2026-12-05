@@ -1,4 +1,4 @@
-package message_publisher
+package message_subscriber
 
 import (
 	"context"
@@ -22,11 +22,15 @@ func Connect(url, subject string, logger *slog.Logger) (*NatsBroker, error) {
 	return &NatsBroker{subject: subject, conn: nc, logger: logger}, nil
 }
 
+func (b *NatsBroker) Close() {
+	b.conn.Close()
+}
+
 func (b *NatsBroker) Subscribe(
 	ctx context.Context,
 	onUpdate func(context.Context) error,
 ) error {
-	sub, err := b.conn.Subscribe(b.subject, func(msg *nats.Msg) {
+	_, err := b.conn.Subscribe(b.subject, func(msg *nats.Msg) {
 		if ctx.Err() != nil {
 			return
 		}
@@ -38,12 +42,6 @@ func (b *NatsBroker) Subscribe(
 
 	if err != nil {
 		return fmt.Errorf("subscribe to index updates: %w", err)
-	}
-
-	<-ctx.Done()
-
-	if err := sub.Unsubscribe(); err != nil {
-		return fmt.Errorf("error unsubscribe from NATS subject: %w", err)
 	}
 	return nil
 }
