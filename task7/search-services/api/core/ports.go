@@ -18,6 +18,6 @@ type Updater interface {
 }
 
 type Searcher interface {
-	Search(context.Context, string, int) ([]Comics, error)
-	SearchIndex(context.Context, string, int) ([]Comics, error)
+	SearchWords(context.Context, string, int) (SearchResult, error)
+	SearchIndex(context.Context, string, int) (SearchResult, error)
 }

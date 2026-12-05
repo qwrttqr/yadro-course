@@ -4,6 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
+	"log"
 	"log/slog"
 	"net"
 	"os"
@@ -21,18 +23,25 @@ import (
 )
 
 func main() {
-
 	// config
 	var configPath string
 	flag.StringVar(&configPath, "config", "config.yaml", "server configuration file")
 	flag.Parse()
 	cfg := config.MustLoad(configPath)
 
-	// logger
-	log := mustMakeLogger(cfg.LogLevel)
+	var logOutput io.Writer
+	if cfg.LogFile != "" {
+		file, err := os.OpenFile(cfg.LogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			log.Fatalf("open log file: %v", err)
+		}
+		defer file.Close()
+		logOutput = file
+	}
 
-	if err := run(cfg, log); err != nil {
-		log.Error("server failed", "error", err)
+	logger := mustMakeLogger(cfg.LogLevel, logOutput)
+	if err := run(cfg, logger); err != nil {
+		logger.Error("server failed", "error", err)
 		os.Exit(1)
 	}
 }
@@ -51,19 +60,19 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 
 	// xkcd adapter
-	xkcd, err := xkcd.NewClient(cfg.XKCD.URL, cfg.XKCD.Timeout, log)
+	xkcdClient, err := xkcd.NewClient(cfg.XKCD.URL, cfg.XKCD.Timeout)
 	if err != nil {
 		return fmt.Errorf("failed create XKCD client: %v", err)
 	}
 
 	// words adapter
-	words, err := words.NewClient(cfg.WordsAddress, log)
+	wordsClient, err := words.NewClient(cfg.WordsAddress, log)
 	if err != nil {
 		return fmt.Errorf("failed create Words client: %v", err)
 	}
 
 	// service
-	updater, err := core.NewService(log, storage, xkcd, words, cfg.XKCD.Concurrency)
+	updater, err := core.NewService(log, storage, xkcdClient, wordsClient, cfg.XKCD.Concurrency)
 	if err != nil {
 		return fmt.Errorf("failed create Update service: %v", err)
 	}
@@ -94,18 +103,14 @@ func run(cfg config.Config, log *slog.Logger) error {
 	return nil
 }
 
-func mustMakeLogger(logLevel string) *slog.Logger {
+func mustMakeLogger(logLevel string, output io.Writer) *slog.Logger {
 	var level slog.Level
-	switch logLevel {
-	case "DEBUG":
-		level = slog.LevelDebug
-	case "INFO":
-		level = slog.LevelInfo
-	case "ERROR":
-		level = slog.LevelError
-	default:
-		panic("unknown log level: " + logLevel)
+	if err := level.UnmarshalText([]byte(logLevel)); err != nil {
+		panic(err)
 	}
-	handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})
-	return slog.New(handler)
+	options := &slog.HandlerOptions{Level: level}
+	if output != nil {
+		return slog.New(slog.NewJSONHandler(output, options))
+	}
+	return slog.New(slog.NewTextHandler(os.Stderr, options))
 }

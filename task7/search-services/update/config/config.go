@@ -16,6 +16,7 @@ type XKCD struct {
 
 type Config struct {
 	LogLevel     string `yaml:"log_level" env:"LOG_LEVEL" env-default:"DEBUG"`
+	LogFile      string `yaml:"log_file" env:"LOG_FILE"`
 	Address      string `yaml:"update_address" env:"UPDATE_ADDRESS" env-default:"localhost:80"`
 	XKCD         XKCD   `yaml:"xkcd"`
 	DBAddress    string `yaml:"db_address" env:"DB_ADDRESS" env-default:"localhost:82"`
