@@ -3,54 +3,82 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
+	"io"
 	"log"
+	"log/slog"
 	"net"
+	"os"
+	"os/signal"
+	"syscall"
 
-	"github.com/ilyakaznacheev/cleanenv"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
-	"google.golang.org/protobuf/types/known/emptypb"
 	wordspb "yadro.com/course/proto/words"
+	wordsgrpc "yadro.com/course/words/adapters/grpc"
+	"yadro.com/course/words/config"
+	"yadro.com/course/words/core"
 )
 
-const maxPhraseLen = 20000
-
-type server struct {
-	wordspb.UnimplementedWordsServer
-}
-
-func (s *server) Ping(_ context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, nil
-}
-
-func (s *server) Norm(_ context.Context, in *wordspb.WordsRequest) (*wordspb.WordsReply, error) {
-	return nil, nil
-}
-
-type Config struct {
-	Address string `yaml:"words_address" env:"WORDS_ADDRESS" env-default:"80"`
-}
-
 func main() {
-	var configPath string
-	flag.StringVar(&configPath, "config", "config.yaml", "server configuration file")
+	configPath := flag.String("config", "config.yaml", "server configuration file")
 	flag.Parse()
+	cfg := config.MustLoad(*configPath)
 
-	var cfg Config
-	if err := cleanenv.ReadConfig(configPath, &cfg); err != nil {
+	var logOutput io.Writer
+	if cfg.LogFile != "" {
+		file, err := os.OpenFile(cfg.LogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			log.Fatalf("open log file: %v", err)
+		}
+		defer file.Close()
+		logOutput = file
+	}
+
+	logger := mustMakeLogger(cfg.LogLevel, logOutput)
+	if err := run(cfg, logger); err != nil {
+		logger.Error("server failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(cfg config.Config, logger *slog.Logger) error {
+	logger.Info("starting server")
+
+	normalizer := core.NewWordsNormalizationService()
+
+	listener, err := net.Listen("tcp", cfg.WordsAddress)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+
+	server := grpc.NewServer(grpc.MaxRecvMsgSize(8 << 10))
+	wordspb.RegisterWordsServer(server, wordsgrpc.NewWordsServer(normalizer, logger))
+	reflection.Register(server)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		<-ctx.Done()
+		logger.Debug("shutting down server")
+		server.GracefulStop()
+	}()
+
+	if err := server.Serve(listener); err != nil {
+		return fmt.Errorf("serve gRPC: %w", err)
+	}
+	return nil
+}
+
+func mustMakeLogger(logLevel string, output io.Writer) *slog.Logger {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(logLevel)); err != nil {
 		panic(err)
 	}
-
-	listener, err := net.Listen("tcp", cfg.Address)
-	if err != nil {
-		log.Fatalf("failed to listen: %v", err)
+	options := &slog.HandlerOptions{Level: level}
+	if output != nil {
+		return slog.New(slog.NewJSONHandler(output, options))
 	}
-
-	s := grpc.NewServer()
-	wordspb.RegisterWordsServer(s, &server{})
-	reflection.Register(s)
-
-	if err := s.Serve(listener); err != nil {
-		log.Fatalf("failed to serve: %v", err)
-	}
+	return slog.New(slog.NewTextHandler(os.Stderr, options))
 }

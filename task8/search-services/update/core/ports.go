@@ -26,3 +26,7 @@ type XKCD interface {
 type Words interface {
 	Norm(ctx context.Context, phrase string) ([]string, error)
 }
+
+type UpdatePublisher interface {
+	Publish(ctx context.Context, message UpdateMessage) error
+}

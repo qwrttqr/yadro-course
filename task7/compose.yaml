@@ -14,13 +14,13 @@ services:
     environment:
       - ADMIN_USER=admin
       - ADMIN_PASSWORD=password
-      - TOKEN_TTL=2m
       - API_ADDRESS=:8080
       - WORDS_ADDRESS=words:8080
       - UPDATE_ADDRESS=update:8080
       - SEARCH_ADDRESS=search:8080
       - SEARCH_CONCURRENCY=10
       - SEARCH_RATE=100
+      - JWT_SECRET=0fa1ad46277a986b9a8586db275b4eff706e3f7ddf6f30f34eb90dc5c043cf0f
     depends_on:
       - words
       - update
@@ -63,6 +63,28 @@ services:
       words:
         condition: service_started
 
+  search:
+    image: search:latest
+    build:
+      context: search-services
+      dockerfile: Dockerfile.search
+    container_name: search
+    restart: unless-stopped
+    ports:
+      - 28083:8080
+    volumes:
+      - ./search-services/search/config.yaml:/config.yaml
+    environment:
+      - SEARCH_ADDRESS=:8080
+      - INDEX_TTL=20s
+      - DB_ADDRESS=postgres://postgres:password@postgres:5432/postgres
+      - WORDS_ADDRESS=words:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      words:
+        condition: service_started
+
   tests:
     image: tests:latest
     build: tests
@@ -86,21 +108,6 @@ services:
       retries: 5
       start_period: 30s
       timeout: 10s
-
-  pgadmin:
-    image: dpage/pgadmin4
-    container_name: pgadmin4
-    restart: unless-stopped
-    ports:
-      - "18888:80"
-    environment:
-      PGADMIN_DEFAULT_EMAIL: admin@test.com
-      PGADMIN_DEFAULT_PASSWORD: password
-      PGADMIN_DISABLE_POSTFIX: "true"
-    volumes:
-      - pgadmin:/var/lib/pgadmin
-    depends_on:
-      - postgres
 
   victoriametrics:
     image: victoriametrics/victoria-metrics:v1.125.0
